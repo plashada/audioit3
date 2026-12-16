@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Design Reading — запись голоса</title>
+<style>
+  :root {
+    --bg: #0a0a1a;
+    --bg-2: #12122a;
+    --panel: #1a1a35;
+    --panel-2: #22224a;
+    --text: #eaeaf5;
+    --muted: #8a8aa8;
+    --accent: #00f5d4;
+    --accent-2: #ff6b9d;
+    --border: #35355a;
+    --danger: #ff4757;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #0a0a1a;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% 0%, rgba(0,245,212,0.15), transparent),
+      radial-gradient(ellipse 60% 40% at 80% 100%, rgba(255,107,157,0.12), transparent);
+    background-attachment: fixed;
+    min-height: 100vh;
+    color: var(--text);
+    padding: 16px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .app { width: 100%; max-width: 640px; }
+  .screen { display: none; animation: slideIn 0.4s ease; }
+  .screen.active { display: block; }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  h1 {
+    font-size: clamp(1.5rem, 6vw, 2rem);
+    font-weight: 800;
+    text-align: center;
+    margin-bottom: 8px;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.9rem;
+    margin-bottom: 24px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1.5px solid var(--border);
+    border-radius: 20px;
+    padding: 24px 20px;
+    margin-bottom: 16px;
+  }
+  .card-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .field { margin-bottom: 18px; }
+  .field label {
+    display: block;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: var(--text);
+  }
+  .field input {
+    width: 100%;
+    padding: 15px 16px;
+    border-radius: 14px;
+    border: 2px solid var(--border);
+    background: var(--bg-2);
+    color: var(--text);
+    font-size: 1rem;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .field input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(0,245,212,0.15);
+  }
+  .field input::placeholder { color: #5a5a7a; }
+  .error {
+    color: var(--danger);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-align: center;
+    min-height: 22px;
+    margin-bottom: 12px;
+  }
+  .btn {
+    width: 100%;
+    padding: 16px 20px;
+    border-radius: 14px;
+    border: 2px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: 1rem;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #0a0a1a; border-color: var(--accent); }
+  .btn-primary:hover:not(:disabled) { background: #00ddb8; border-color: #00ddb8; }
+  .btn-record { background: var(--accent-2); color: #0a0a1a; border-color: var(--accent-2); }
+  .btn-record:hover:not(:disabled) { background: #ff5288; border-color: #ff5288; }
+  .btn-stop { background: var(--danger); color: #ffffff; border-color: var(--danger); }
+  .btn-stop:hover:not(:disabled) { background: #ff2a3d; border-color: #ff2a3d; }
+  .btn-outline { background: transparent; border-color: var(--accent-2); color: var(--accent-2); }
+  .btn-outline:hover:not(:disabled) { background: rgba(255,107,157,0.12); }
+  .passage-title {
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+  .passage-text {
+    font-size: clamp(1rem, 3.8vw, 1.18rem);
+    line-height: 1.7;
+    color: var(--text);
+  }
+  .status {
+    text-align: center;
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 14px;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--border);
+    background: var(--bg-2);
+    color: var(--muted);
+    transition: all 0.25s;
+  }
+  .status.recording {
+    border-color: var(--danger);
+    color: var(--danger);
+    background: rgba(255,71,87,0.08);
+    animation: pulse 1.4s infinite;
+  }
+  .status.ready { border-color: var(--accent); color: var(--accent); background: rgba(0,245,212,0.08); }
+  .status.sent { border-color: var(--accent); color: var(--accent); background: rgba(0,245,212,0.12); }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.55;} }
+  .buttons-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  audio { width: 100%; margin-top: 12px; border-radius: 12px; }
+  @media (max-width: 480px) {
+    body { padding: 12px; }
+    .card { padding: 20px 16px; }
+    .buttons-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <section id="screen-welcome" class="screen active">
+    <h1>Design Reading</h1>
+    <p class="subtitle">Прочитай текст вслух и запиши свой голос</p>
+    <div class="card">
+      <div class="card-label">Вход в систему</div>
+      <div class="field">
+        <label for="surname">Фамилия *</label>
+        <input id="surname" type="text" placeholder="Например: Иванова" autocomplete="family-name">
+      </div>
+      <div class="field">
+        <label for="name">Имя *</label>
+        <input id="name" type="text" placeholder="Например: Анна" autocomplete="given-name">
+      </div>
+      <div class="error" id="error-welcome"></div>
+      <button class="btn btn-primary" id="enter-btn">Войти →</button>
+    </div>
+  </section>
+
+  <section id="screen-record" class="screen">
+    <h1>Прочитай вслух</h1>
+    <p class="subtitle" id="student-info"></p>
+    <div class="card">
+      <div class="card-label">Текст для чтения</div>
+      <div class="passage-title" id="passage-title"></div>
+      <div class="passage-text" id="passage-text"></div>
+    </div>
+    <div class="status" id="status">Нажми «Начать запись», прочитай текст и останови запись</div>
+    <div class="buttons-grid">
+      <button class="btn btn-record" id="record-btn">🎤 Начать запись</button>
+      <button class="btn btn-stop" id="stop-btn" disabled>⏹ Остановить</button>
+      <button class="btn btn-outline" id="listen-btn" disabled>▶ Прослушать</button>
+      <button class="btn btn-primary" id="send-btn" disabled>📤 Отправить</button>
+    </div>
+    <audio id="audio-player" controls style="display:none;"></audio>
+    <div style="text-align:center; margin-top:8px;">
+      <button class="btn" id="new-text-btn" style="background:transparent; border-color:var(--border); color:var(--muted); font-size:0.85rem; padding:10px;">🔄 Другой текст</button>
+    </div>
+  </section>
+
+</div>
+
+<script>
+/* ================================================================
+   ВСТАВЬ СЮДА ССЫЛКУ НА РАЗВЁРНУТЫЙ APPS SCRIPT
+   ================================================================ */
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx5nSxhNIH2FhudWcMB8VNs2mVKlTSkSEi3dFmQPbkLW2zPcbBfciJygaVssFjxhUUa/exec";
+
+/* ================================================================
+   ТЕКСТЫ ДЛЯ ЧТЕНИЯ (English for Designers)
+   ================================================================ */
+const PASSAGES = [
+  { title: "What is a wireframe?", text: "Have you ever wondered how apps look so organized? Designers start with a wireframe — a simple sketch of a page. It shows where the buttons, images, and text will go. A wireframe is like a map: it is not pretty, but it helps everyone agree on the structure before the real design begins." },
+  { title: "Color theory basics", text: "Colors talk to us before we read a single word. Red feels urgent, blue feels calm, and yellow feels cheerful. Designers use a color wheel to pick combinations that work well together. A good palette usually has one main color, one accent color, and a few neutral tones." },
+  { title: "Typography terms", text: "Typography is the art of arranging letters. A typeface is the family, like Helvetica or Georgia. A font is one specific style, like bold or italic. Good designers choose two typefaces: one for headings and one for body text. This makes the page easy to read and beautiful to look at." },
+  { title: "Design thinking", text: "Design thinking has five stages: empathize, define, ideate, prototype, and test. First, you understand the user. Then you figure out the real problem. Next, you brainstorm many ideas. After that, you build a simple prototype. Finally, you test it with people and improve it again and again." },
+  { title: "What is UX design?", text: "UX stands for user experience. It is not only about how a product looks, but how it feels to use. A good UX designer asks: Is this easy? Is this clear? Is this enjoyable? They study how people behave, draw user flows, and create prototypes. The goal is simple: make every click feel natural." },
+  { title: "Brand identity", text: "A brand is more than a logo. It is the sum of every color, font, shape, and word a company uses. A style guide keeps all these elements together, so a website, an app, and a poster all look like they belong to the same family. A strong brand is consistent, memorable, and easy to recognize." },
+  { title: "Grid systems", text: "Modern design loves the grid. A grid is a set of invisible lines that organizes content into rows and columns. It helps designers align elements and keep spacing consistent. A good grid is not visible to the viewer, but without it, the page feels messy and unbalanced. Order creates clarity." }
+];
+
+const state = {
+  surname: "", name: "", passage: null,
+  mediaRecorder: null, stream: null, chunks: [],
+  audioBlob: null, audioUrl: null,
+  recording: false, hasRecording: false, sent: false
+};
+
+const el = {
+  welcome: document.getElementById("screen-welcome"),
+  record: document.getElementById("screen-record"),
+  surname: document.getElementById("surname"),
+  name: document.getElementById("name"),
+  errorWelcome: document.getElementById("error-welcome"),
+  enterBtn: document.getElementById("enter-btn"),
+  studentInfo: document.getElementById("student-info"),
+  passageTitle: document.getElementById("passage-title"),
+  passageText: document.getElementById("passage-text"),
+  status: document.getElementById("status"),
+  recordBtn: document.getElementById("record-btn"),
+  stopBtn: document.getElementById("stop-btn"),
+  listenBtn: document.getElementById("listen-btn"),
+  sendBtn: document.getElementById("send-btn"),
+  player: document.getElementById("audio-player"),
+  newTextBtn: document.getElementById("new-text-btn")
+};
+
+function showScreen(s) {
+  [el.welcome, el.record].forEach(x => x.classList.remove("active"));
+  s.classList.add("active");
+}
+
+el.enterBtn.addEventListener("click", () => {
+  const surname = el.surname.value.trim();
+  const name = el.name.value.trim();
+  if (!surname || !name) {
+    el.errorWelcome.textContent = "Заполните фамилию и имя — оба поля обязательны.";
+    return;
+  }
+  el.errorWelcome.textContent = "";
+  state.surname = surname;
+  state.name = name;
+  el.studentInfo.textContent = `${surname} ${name} · текст выбран случайно`;
+  pickRandomPassage();
+  showScreen(el.record);
+});
+
+function pickRandomPassage() {
+  const idx = Math.floor(Math.random() * PASSAGES.length);
+  state.passage = PASSAGES[idx];
+  el.passageTitle.textContent = state.passage.title;
+  el.passageText.textContent = state.passage.text;
+  resetRecording();
+  state.sent = false;
+  el.sendBtn.textContent = "📤 Отправить";
+  setStatus("Нажми «Начать запись», прочитай текст и останови запись", "");
+}
+
+el.newTextBtn.addEventListener("click", pickRandomPassage);
+
+function setStatus(text, cls) {
+  el.status.textContent = text;
+  el.status.className = "status" + (cls ? " " + cls : "");
+}
+
+function updateButtons() {
+  el.recordBtn.disabled = state.recording || state.sent;
+  el.stopBtn.disabled = !state.recording;
+  el.listenBtn.disabled = !state.hasRecording || state.recording;
+  el.sendBtn.disabled = !state.hasRecording || state.recording || state.sent;
+  el.recordBtn.textContent = state.recording ? "● Идёт запись..." : "🎤 Начать запись";
+}
+
+function resetRecording() {
+  if (state.mediaRecorder && state.recording) {
+    try { state.mediaRecorder.stop(); } catch(e) {}
+  }
+  if (state.stream) {
+    state.stream.getTracks().forEach(t => t.stop());
+    state.stream = null;
+  }
+  if (state.audioUrl) { URL.revokeObjectURL(state.audioUrl); state.audioUrl = null; }
+  state.mediaRecorder = null;
+  state.chunks = [];
+  state.audioBlob = null;
+  state.recording = false;
+  state.hasRecording = false;
+  el.player.style.display = "none";
+  el.player.src = "";
+  updateButtons();
+}
+
+el.recordBtn.addEventListener("click", startRecording);
+el.stopBtn.addEventListener("click", stopRecording);
+el.listenBtn.addEventListener("click", () => {
+  if (state.audioUrl) {
+    el.player.src = state.audioUrl;
+    el.player.style.display = "block";
+    el.player.play().catch(() => {});
+  }
+});
+
+async function startRecording() {
+  if (state.recording) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setStatus("Браузер не поддерживает запись микрофона. Открой в Chrome или Safari.", "");
+    return;
+  }
+  if (typeof MediaRecorder === "undefined") {
+    setStatus("MediaRecorder не поддерживается.", "");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+    let mimeType = "";
+    const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+    for (const c of candidates) {
+      if (MediaRecorder.isTypeSupported(c)) { mimeType = c; break; }
+    }
+    const options = mimeType ? { mimeType } : {};
+    const recorder = new MediaRecorder(stream, options);
+    if (state.audioUrl) { URL.revokeObjectURL(state.audioUrl); state.audioUrl = null; }
+    state.stream = stream;
+    state.mediaRecorder = recorder;
+    state.chunks = [];
+    state.audioBlob = null;
+    state.hasRecording = false;
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) state.chunks.push(e.data);
+    };
+    recorder.onstop = () => {
+      if (state.mediaRecorder !== recorder) return;
+      const blobType = mimeType || "audio/webm";
+      state.audioBlob = new Blob(state.chunks, { type: blobType });
+      state.audioUrl = URL.createObjectURL(state.audioBlob);
+      state.hasRecording = true;
+      state.recording = false;
+      if (state.stream) {
+        state.stream.getTracks().forEach(t => t.stop());
+        state.stream = null;
+      }
+      el.player.src = state.audioUrl;
+      el.player.style.display = "block";
+      setStatus("Запись готова! Прослушай и отправь.", "ready");
+      updateButtons();
+    };
+    recorder.onerror = (e) => {
+      setStatus("Ошибка записи: " + (e.error ? e.error.message : "неизвестно"), "");
+      state.recording = false;
+      updateButtons();
+    };
+    recorder.start();
+    state.recording = true;
+    setStatus("● Идёт запись... читай текст вслух", "recording");
+    updateButtons();
+  } catch (err) {
+    if (err.name === "NotAllowedError") {
+      setStatus("Доступ к микрофону запрещён. Разреши его в настройках браузера.", "");
+    } else if (err.name === "NotFoundError") {
+      setStatus("Микрофон не найден. Подключи его и попробуй снова.", "");
+    } else {
+      setStatus("Не удалось начать запись: " + err.message, "");
+    }
+  }
+}
+
+function stopRecording() {
+  if (state.mediaRecorder && state.recording) {
+    try { state.mediaRecorder.stop(); }
+    catch (e) { setStatus("Ошибка при остановке записи.", ""); }
+  }
+}
+
+el.sendBtn.addEventListener("click", async () => {
+  if (!state.audioBlob) { setStatus("Сначала запиши аудио.", ""); return; }
+  if (state.sent) return;
+  el.sendBtn.disabled = true;
+  setStatus("Отправляем на сервер...", "");
+
+  try {
+    const base64 = await blobToBase64(state.audioBlob);
+    const fileName = `${state.surname} ${state.name}.webm`;
+
+    const payload = {
+      fileName: fileName,
+      studentName: `${state.surname} ${state.name}`,
+      passageTitle: state.passage.title,
+      mimeType: state.audioBlob.type || "audio/webm",
+      audio: base64,
+      date: new Date().toISOString()
+    };
+
+    await fetch(SCRIPT_URL, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+
+    state.sent = true;
+    setStatus("✓ Готово! Запись отправлена: " + fileName, "sent");
+    el.sendBtn.textContent = "✓ Отправлено";
+    updateButtons();
+  } catch (err) {
+    setStatus("Ошибка отправки: " + err.message + ". Попробуй ещё раз.", "");
+    el.sendBtn.disabled = false;
+  }
+});
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = reader.result;
+      const comma = result.indexOf(",");
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("Не удалось прочитать файл"));
+    reader.readAsDataURL(blob);
+  });
+}
+</script>
+</body>
+</html>
